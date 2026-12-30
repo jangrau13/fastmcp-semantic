@@ -1,0 +1,29 @@
+[project]
+name = "fastmcp-semantic"
+version = "0.1.0"
+description = "Semantic tool registries for FastAPI's MCP servers, for clients that plan tool calls over a fixed vocabulary"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[mcp]",
+    "fastmcp",
+    "owlready2",
+    "pydantic>=2",
+    "rdflib>=7",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "pytest",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fastmcp_semantic"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

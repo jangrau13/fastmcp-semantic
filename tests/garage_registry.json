@@ -1,0 +1,298 @@
+{
+  "resultType": "complete",
+  "tools": [
+    {
+      "name": "inspect",
+      "description": "checks a battery and gives a condition report",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "target": { "type": "object" }, "depth": { "type": "integer" } },
+        "required": ["target"]
+      },
+      "annotations": { "readOnlyHint": true },
+      "_meta": {
+        "io.github.jangrau13/semantic": {
+          "@context": {
+            "sh": "http://www.w3.org/ns/shacl#",
+            "xsd": "http://www.w3.org/2001/XMLSchema#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "futuram": "https://www.purl.org/futuram#",
+            "garage": "https://garage.example/terms#",
+            "sm": "https://jangrau13.github.io/semantic-mcp/terms#"
+          },
+          "@id": "garage:inspect",
+          "sm:target": { "@id": "futuram:Battery" },
+          "sm:input": {
+            "@id": "garage:InspectInput",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:depth" }, "sh:name": "depth", "sh:datatype": { "@id": "xsd:integer" }, "sh:maxCount": 1,
+                "sh:description": "how many levels of parts to look into" }
+            ]
+          },
+          "sm:output": {
+            "@id": "garage:Report",
+            "@type": "sh:NodeShape",
+            "sh:description": "a condition report",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:summary" }, "sh:name": "summary", "sh:datatype": { "@id": "xsd:string" },
+                "sh:minCount": 1, "sh:maxCount": 1, "sh:description": "the condition in a sentence" },
+              { "sh:path": { "@id": "garage:flags" }, "sh:name": "flags", "sh:datatype": { "@id": "xsd:string" } },
+              { "sh:path": { "@id": "garage:grade" }, "sh:name": "grade", "sh:minCount": 1, "sh:maxCount": 1,
+                "sh:in": { "@list": ["A", "B", "C"] } },
+              { "sh:path": { "@id": "garage:cycles" }, "sh:name": "cycles", "sh:datatype": { "@id": "xsd:integer" },
+                "sh:minCount": 1, "sh:maxCount": 1 },
+              { "sh:path": { "@id": "garage:mass" }, "sh:name": "mass", "sh:datatype": { "@id": "xsd:double" },
+                "sh:minCount": 1, "sh:maxCount": 1 },
+              { "sh:path": { "@id": "garage:ok" }, "sh:name": "ok", "sh:datatype": { "@id": "xsd:boolean" },
+                "sh:minCount": 1, "sh:maxCount": 1 },
+              { "sh:path": { "@id": "garage:checkedOn" }, "sh:name": "checkedOn", "sh:datatype": { "@id": "xsd:date" },
+                "sh:minCount": 1, "sh:maxCount": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "lookup",
+      "description": "finds a vehicle by its code",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "code": { "type": "string" } },
+        "required": ["code"]
+      },
+      "annotations": { "readOnlyHint": true },
+      "_meta": {
+        "io.github.jangrau13/semantic": {
+          "@context": {
+            "sh": "http://www.w3.org/ns/shacl#",
+            "xsd": "http://www.w3.org/2001/XMLSchema#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "futuram": "https://www.purl.org/futuram#",
+            "garage": "https://garage.example/terms#",
+            "sm": "https://jangrau13.github.io/semantic-mcp/terms#"
+          },
+          "@id": "garage:lookup",
+          "sm:input": {
+            "@id": "garage:LookupInput",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:code" }, "sh:name": "code", "sh:datatype": { "@id": "xsd:string" },
+                "sh:minCount": 1, "sh:maxCount": 1, "sh:pattern": "^V[0-9]+_[0-9]{4}$",
+                "sh:description": "the vehicle's code, as V0301030103_2025" }
+            ]
+          },
+          "sm:output": {
+            "@id": "garage:LookupResult",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:product" }, "sh:name": "product", "sh:class": { "@id": "futuram:Product" },
+                "sh:minCount": 1, "sh:maxCount": 1, "sh:description": "the vehicle found" },
+              { "sh:path": { "@id": "garage:model" }, "sh:name": "model", "sh:minCount": 1, "sh:maxCount": 1,
+                "sh:nodeKind": { "@id": "sh:IRI" },
+                "sh:node": {
+                  "@type": "sh:NodeShape",
+                  "sh:property": {
+                    "sh:path": { "sh:zeroOrMorePath": { "@id": "rdfs:subClassOf" } },
+                    "sh:hasValue": { "@id": "futuram:Product" }
+                  }
+                },
+                "sh:description": "the kind of vehicle" }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "recycle",
+      "description": "sends a spare battery to recycling",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "target": { "type": "object" } },
+        "required": ["target"]
+      },
+      "annotations": { "readOnlyHint": false, "destructiveHint": true },
+      "_meta": {
+        "io.github.jangrau13/semantic": {
+          "@context": {
+            "sh": "http://www.w3.org/ns/shacl#",
+            "xsd": "http://www.w3.org/2001/XMLSchema#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "futuram": "https://www.purl.org/futuram#",
+            "garage": "https://garage.example/terms#",
+            "sm": "https://jangrau13.github.io/semantic-mcp/terms#"
+          },
+          "@id": "garage:recycle",
+          "sm:target": { "@id": "futuram:Battery" },
+          "sm:precondition": {
+            "@id": "garage:Spare",
+            "@type": "sh:NodeShape",
+            "sm:on": { "@id": "sm:Target" },
+            "sh:description": "the battery is kept as a spare",
+            "sh:property": { "sh:path": { "@id": "futuram:note" }, "sh:hasValue": "spare" }
+          },
+          "sm:input": { "@id": "garage:RecycleInput", "@type": "sh:NodeShape" },
+          "sm:output": {
+            "@id": "garage:Receipt",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:batch" }, "sh:name": "batch", "sh:datatype": { "@id": "xsd:string" },
+                "sh:minCount": 1, "sh:maxCount": 1, "sh:description": "the recycling batch the battery joined" }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "weigh",
+      "description": "checks the mass of a component",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "target": { "type": "object" }, "grams": { "type": "number" } },
+        "required": ["target", "grams"]
+      },
+      "annotations": { "readOnlyHint": false, "destructiveHint": false },
+      "_meta": {
+        "io.github.jangrau13/semantic": {
+          "@context": {
+            "sh": "http://www.w3.org/ns/shacl#",
+            "xsd": "http://www.w3.org/2001/XMLSchema#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "futuram": "https://www.purl.org/futuram#",
+            "garage": "https://garage.example/terms#",
+            "sm": "https://jangrau13.github.io/semantic-mcp/terms#"
+          },
+          "@id": "garage:weigh",
+          "sm:target": { "@id": "futuram:Component" },
+          "sm:precondition": {
+            "@id": "garage:Noted",
+            "@type": "sh:NodeShape",
+            "sm:on": { "@id": "sm:Environment" },
+            "sh:description": "every component carries a note",
+            "sh:targetClass": { "@id": "futuram:Component" },
+            "sh:property": { "sh:path": { "@id": "futuram:note" }, "sh:minCount": 1 }
+          },
+          "sm:input": {
+            "@id": "garage:WeighInput",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:grams" }, "sh:name": "grams", "sh:datatype": { "@id": "xsd:double" },
+                "sh:minCount": 1, "sh:maxCount": 1, "sh:description": "the scale's reading" }
+            ]
+          },
+          "sm:output": {
+            "@id": "garage:Weight",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:kg" }, "sh:name": "kg", "sh:datatype": { "@id": "xsd:double" },
+                "sh:minCount": 1, "sh:maxCount": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "tally",
+      "description": "counts the components that carry a note",
+      "inputSchema": { "type": "object", "properties": {} },
+      "annotations": { "readOnlyHint": true },
+      "_meta": {
+        "io.github.jangrau13/semantic": {
+          "@context": {
+            "sh": "http://www.w3.org/ns/shacl#",
+            "xsd": "http://www.w3.org/2001/XMLSchema#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "futuram": "https://www.purl.org/futuram#",
+            "garage": "https://garage.example/terms#",
+            "sm": "https://jangrau13.github.io/semantic-mcp/terms#"
+          },
+          "@id": "garage:tally",
+          "sm:precondition": { "@id": "garage:Noted" },
+          "sm:input": { "@id": "garage:TallyInput", "@type": "sh:NodeShape" },
+          "sm:output": {
+            "@id": "garage:Tally",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:count" }, "sh:name": "count", "sh:datatype": { "@id": "xsd:integer" },
+                "sh:minCount": 1, "sh:maxCount": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "stamp",
+      "description": "stamps the fleet's papers",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "reason": { "type": "string" } }
+      },
+      "annotations": { "readOnlyHint": false, "destructiveHint": false },
+      "_meta": {
+        "io.github.jangrau13/semantic": {
+          "@context": {
+            "sh": "http://www.w3.org/ns/shacl#",
+            "xsd": "http://www.w3.org/2001/XMLSchema#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "futuram": "https://www.purl.org/futuram#",
+            "garage": "https://garage.example/terms#",
+            "sm": "https://jangrau13.github.io/semantic-mcp/terms#"
+          },
+          "@id": "garage:stamp",
+          "sm:input": {
+            "@id": "garage:StampInput",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:reason" }, "sh:name": "reason", "sh:datatype": { "@id": "xsd:string" }, "sh:maxCount": 1 }
+            ]
+          },
+          "sm:output": {
+            "@id": "garage:StampOutput",
+            "@type": "sh:NodeShape",
+            "sm:declares": { "@id": "garage:Stamped", "sh:description": "the fleet's papers carry a stamp" }
+          }
+        }
+      }
+    },
+    {
+      "name": "check",
+      "description": "tells whether a fact of this server holds",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "witness": { "type": "string" } },
+        "required": ["witness"]
+      },
+      "annotations": { "readOnlyHint": true },
+      "_meta": {
+        "io.github.jangrau13/semantic": {
+          "@context": {
+            "sh": "http://www.w3.org/ns/shacl#",
+            "xsd": "http://www.w3.org/2001/XMLSchema#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "futuram": "https://www.purl.org/futuram#",
+            "garage": "https://garage.example/terms#",
+            "sm": "https://jangrau13.github.io/semantic-mcp/terms#"
+          },
+          "@id": "garage:check",
+          "sm:role": { "@id": "sm:Check" },
+          "sm:input": {
+            "@id": "garage:CheckInput",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:witness" }, "sh:name": "witness", "sh:datatype": { "@id": "xsd:string" },
+                "sh:minCount": 1, "sh:maxCount": 1 }
+            ]
+          },
+          "sm:output": {
+            "@id": "garage:CheckOutput",
+            "@type": "sh:NodeShape",
+            "sh:property": [
+              { "sh:path": { "@id": "garage:holds" }, "sh:name": "holds", "sh:datatype": { "@id": "xsd:boolean" },
+                "sh:minCount": 1, "sh:maxCount": 1 }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
