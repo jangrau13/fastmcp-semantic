@@ -46,6 +46,15 @@ class CallRefused(SemanticError):
         super().__init__(f"tool {tool}, field {field}: {reason}")
 
 
+class QueryRefused(SemanticError):
+    """A SPARQL request the endpoint does not answer, with the HTTP status it answers with instead."""
+
+    def __init__(self, status: int, reason: str) -> None:
+        self.status = status
+        self.reason = reason
+        super().__init__(reason)
+
+
 class OutputError(SemanticError):
     """A tool function that gave something other than its declared output."""
 

@@ -3,6 +3,7 @@ given, the function run, and its output as structured content."""
 
 import functools
 import inspect
+from collections.abc import Callable
 from typing import Any
 
 import anyio.to_thread
@@ -18,12 +19,14 @@ from .terms import SESSION_KEY
 
 
 class ToolCall:
-    """Runs the tool of `declaration`, its facts kept in `store` under the tool set's `namespace`."""
+    """Runs the tool of `declaration`, its facts kept in `store` under the tool set's `namespace`; `changed` is called after every
+    run of a tool that is not read-only, whether or not the run succeeded."""
 
-    def __init__(self, declaration: Declaration, store: FactStore, namespace: str) -> None:
+    def __init__(self, declaration: Declaration, store: FactStore, namespace: str, changed: Callable[[], None]) -> None:
         self.declaration = declaration
         self.store = store
         self.namespace = namespace
+        self.changed = changed
         fields: dict[str, Any] = {
             i.name: (i.annotation, ... if i.default is PydanticUndefined else i.default) for i in declaration.inputs
         }
@@ -48,11 +51,18 @@ class ToolCall:
             if key is None:
                 raise CallRefused(d.name, "_meta", f'the call carries no session key under _meta["{SESSION_KEY}"]')
             kwargs[d.facts] = Facts(self.store, key, self.namespace)
-        if inspect.iscoroutinefunction(d.function):
-            result = await d.function(**kwargs)
-        else:
-            result = await anyio.to_thread.run_sync(functools.partial(d.function, **kwargs))
+        try:
+            result = await self._run(kwargs)
+        finally:
+            if not d.read_only:
+                self.changed()
         return self._structured(result)
+
+    async def _run(self, kwargs: dict[str, Any]) -> Any:
+        function = self.declaration.function
+        if inspect.iscoroutinefunction(function):
+            return await function(**kwargs)
+        return await anyio.to_thread.run_sync(functools.partial(function, **kwargs))
 
     def _validated(self, model: type[BaseModel], raw: Any, field: str | None) -> BaseModel:
         try:

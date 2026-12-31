@@ -1,6 +1,6 @@
 [project]
 name = "fastmcp-semantic"
-version = "0.1.0"
+version = "0.2.0"
 description = "Semantic tool registries for FastAPI's MCP servers, for clients that plan tool calls over a fixed vocabulary"
 readme = "README.md"
 license = "MIT"

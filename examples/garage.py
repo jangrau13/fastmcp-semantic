@@ -1,6 +1,7 @@
-"""The garage tools of the reference registry in tests/garage_registry.json, served by FastAPI's `app.mcp()` with the semantic add-on.
+"""The garage tools of the reference registry in tests/garage_registry.json, served by FastAPI's `app.mcp()` with the semantic add-on,
+and a read-only SPARQL endpoint over the batteries the garage keeps.
 
-Run with `uv run fastapi dev examples/garage.py`; the tools are at /mcp.
+Run with `uv run fastapi dev examples/garage.py`; the tools are at /mcp and the endpoint at /sparql.
 """
 
 from datetime import date
@@ -10,7 +11,21 @@ from fastapi import FastAPI
 from owlready2 import DataProperty, Thing, World
 from pydantic import BaseModel, ConfigDict, Field
 
-from fastmcp_semantic import Condition, Declares, Fact, Facts, Holds, Kind, Object, Ref, SemanticTools, Target, Where
+from fastmcp_semantic import (
+    Condition,
+    Declares,
+    Entities,
+    Fact,
+    Facts,
+    Holds,
+    Kind,
+    Object,
+    Ref,
+    SemanticModel,
+    SemanticTools,
+    Target,
+    Where,
+)
 
 FUTURAM = "https://www.purl.org/futuram#"
 FLEET = "https://fleet.example/data#"
@@ -126,3 +141,23 @@ def tally(noted: Holds[Noted]) -> Tally:  # type: ignore[valid-type]
 def stamp(facts: Facts, reason: str | None = None) -> Declares[Stamped]:  # type: ignore[valid-type]
     """stamps the fleet's papers"""
     return facts.record(Stamped)
+
+
+class BatteryRef(SemanticModel, of=Battery):
+    """a battery by its IRI"""
+
+
+class Stock(BaseModel):
+    """a battery the garage keeps"""
+
+    battery: BatteryRef
+    note: str
+    cycles: int
+
+
+def stock() -> list[Stock]:
+    """The batteries the garage keeps."""
+    return [Stock(battery=BatteryRef(id=f"{FLEET}battery1", label="front battery"), note="spare", cycles=412)]
+
+
+sparql = semantic.sparql(app, [Entities(Stock, stock, subject="battery", properties={"note": note})])

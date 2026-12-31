@@ -11,10 +11,10 @@ The library needs Python 3.12 or later. Add it as a git dependency pinned to its
 dependencies = ["fastmcp-semantic"]
 
 [tool.uv.sources]
-fastmcp-semantic = { git = "https://github.com/jangrau13/fastmcp-semantic", tag = "v0.1.0" }
+fastmcp-semantic = { git = "https://github.com/jangrau13/fastmcp-semantic", tag = "v0.2.0" }
 ```
 
-`uv add git+https://github.com/jangrau13/fastmcp-semantic --tag v0.1.0` writes the same entries.
+`uv add git+https://github.com/jangrau13/fastmcp-semantic --tag v0.2.0` writes the same entries.
 
 For a new app, the [fastapi-semantic-mcp-creator](https://github.com/jangrau13/fastapi-semantic-mcp-creator) template generates a FastAPI project on this library, with an example domain and its tests:
 
@@ -106,7 +106,7 @@ def stamp(facts: Facts) -> Declares[Stamped]:  # type: ignore[valid-type]
 
 Inputs and model fields can be `Object[C]`, an object of the ontology class `C`, or `Kind[C]`, a class under `C`. A model declared as `class Ticket(SemanticModel, of=onto.Ticket)` stands for that ontology class and can be a target. `@semantic.computes(fact)` computes a fact from the session key where no tool recorded it, and `semantic.listing()` gives the `tools/list` result without a server.
 
-`uv run fastapi dev examples/garage.py` serves the full example, with its tools at `/mcp`.
+`uv run fastapi dev examples/garage.py` serves the full example, with its tools at `/mcp` and its SPARQL endpoint at `/sparql`.
 
 ## Published metadata
 
@@ -174,6 +174,61 @@ The server speaks MCP revision 2026-07-28 over stateless HTTP, a single POST per
 
 A tool's output comes back as `structuredContent`. A call whose arguments do not fit the tool's input gets an error result (`isError`) naming the tool and the field.
 
+## SPARQL endpoint
+
+`semantic.sparql(app, sources)` serves a read-only SPARQL 1.1 endpoint over the app's data at `/sparql`, so any client of SPARQL endpoints, an agent checking a precondition among them, reads the objects the tools act on. Each source is an `Entities` of a model and a function giving its values:
+
+```python
+from fastmcp_semantic import Entities, SemanticModel
+
+
+class BatteryRef(SemanticModel, of=Battery):
+    """a battery by its IRI"""
+
+
+class Stock(BaseModel):
+    """a battery the garage keeps"""
+
+    battery: BatteryRef
+    note: str
+    cycles: int
+
+
+def stock() -> list[Stock]:
+    return [Stock(battery=BatteryRef(id="https://fleet.example/data#battery1", label="front battery"), note="spare", cycles=412)]
+
+
+sparql = semantic.sparql(app, [Entities(Stock, stock, subject="battery", properties={"note": note})])
+```
+
+The default graph holds the statements of every value the sources give. A value's `subject` field names the object it is about, which is an instance of the field's TBox class with its label as `rdfs:label`. Every other field is stated with the property IRI the registry publishes for it, `garage:cycles` here, unless `properties` maps it to a TBox property, as `note` maps to `futuram:note`, the property the `Spare` precondition reads. A nested model is a blank node of its class in the tool namespace. A source of a bound model, such as `Entities(BatteryRef, refs)`, states each object's class and label. The source above gives:
+
+```turtle
+@prefix futuram: <https://www.purl.org/futuram#> .
+@prefix garage: <https://garage.example/terms#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://fleet.example/data#battery1> a futuram:Battery ;
+    rdfs:label "front battery" ;
+    futuram:note "spare" ;
+    garage:cycles 412 .
+```
+
+Each ontology the tool set names is a named graph of its base IRI, `<https://www.purl.org/futuram#>` here. The tool registry is in no graph: clients read it from `tools/list`.
+
+The endpoint answers the query operation of the SPARQL 1.1 Protocol: `GET /sparql?query=...`, a POST of the form field `query`, and a POST of an `application/sparql-query` body. SELECT and ASK answer as `application/sparql-results+json` (the default) or `application/sparql-results+xml`, CONSTRUCT and DESCRIBE as `text/turtle` (the default) or `application/n-triples`, chosen by the `Accept` header; a header taking none of them gets 406. rdflib evaluates the queries.
+
+| Refused | Status |
+|---|---|
+| SPARQL Update, as an `update` field, an `application/sparql-update` body or a query that parses as an update, LOAD included | 400 |
+| `SERVICE`, `FROM`, `FROM NAMED`, `default-graph-uri` and `named-graph-uri` | 400 |
+| an answer of more than `row_limit` rows, or statements of a graph (default 10000) | 400 |
+| a query running longer than `timeout` seconds (default 10) | 503 |
+
+`dependencies=[Depends(...)]` puts the endpoint behind the app's own dependencies, such as its authentication, and `path=` mounts it elsewhere. The endpoint builds its dataset when a query first needs it and keeps it. A call of a tool that is not read-only drops it, and the app drops it with `sparql.invalidate()` after changing its data otherwise, as in a REST route.
+
+The dataset lives in memory, so the data the sources give must fit there. A store too large for that needs a mapping of SPARQL to its own query language, which this library does not provide.
+
 ## Tests
 
 ```
@@ -181,7 +236,7 @@ uv sync
 uv run pytest
 ```
 
-The tests serve `examples/garage.py` in process, send MCP requests to it as revision 2026-07-28 does, and compare its listing with `tests/garage_registry.json`.
+The tests serve `examples/garage.py` in process, send MCP requests to it as revision 2026-07-28 does, and compare its listing with `tests/garage_registry.json`. `tests/depot.py` serves the SPARQL endpoint over data that tools and a REST route change.
 
 ## Links
 

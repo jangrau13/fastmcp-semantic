@@ -1,10 +1,12 @@
 """The add-on's entry: a tool set on a FastMCP server, such as the server FastAPI's `app.mcp()` creates, whose tools are declared with types,
-targets, preconditions and witnesses and listed with the semantic registry a client reads."""
+targets, preconditions and witnesses and listed with the semantic registry a client reads, and the read-only SPARQL endpoints
+over the app's data."""
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypeVar
 
+from fastapi import APIRouter, FastAPI, params
 from fastmcp import FastMCP
 from owlready2 import Ontology, ThingClass, World
 from pydantic import BaseModel
@@ -13,12 +15,15 @@ from . import check as checking
 from .call import ToolCall
 from .conditions import Fact
 from .declaration import declare
+from .endpoint import SparqlEndpoint, ontology_graph
+from .entities import Entities, entity_map
 from .errors import DeclarationError
 from .facts import FactStore, Hook
 from .jsonld import to_jsonld
 from .ontology import AppOntology
 from .registry import RegistryWriter
 from .schema import input_schema
+from .sparql import Limits
 from .terms import BASE_PREFIXES, CHECK, SEMANTIC_KEY
 from .tool import SemanticTool
 
@@ -46,11 +51,13 @@ class SemanticTools:
         world = next(iter(worlds.values())) if worlds else World()
         self._server = server
         self._namespace = namespace
+        self._ontologies = tuple(named.values())
         self._prefixes = {**BASE_PREFIXES, **{p: o.base_iri for p, o in named.items()}, prefix: namespace}
         self._ontology = AppOntology(world, namespace)
         self._registry = RegistryWriter(namespace, self._prefixes, self._ontology)
         self._facts = FactStore()
         self._entries: list[dict[str, Any]] = []
+        self._endpoints: list[SparqlEndpoint] = []
         self._add(checking.check, CHECK, None, read_only=True, destructive=False, check=True)
 
     @property
@@ -99,6 +106,39 @@ class SemanticTools:
         """The tool set's `tools/list` result as a client reads it, without a server."""
         return {"tools": [dict(entry) for entry in self._entries]}
 
+    def sparql(
+        self,
+        app: FastAPI | APIRouter,
+        sources: Sequence[Entities[Any]],
+        *,
+        path: str = "/sparql",
+        timeout: float = 10.0,
+        row_limit: int = 10_000,
+        dependencies: Sequence[params.Depends] = (),
+    ) -> SparqlEndpoint:
+        """Serves a read-only SPARQL 1.1 endpoint at `path` of `app`, behind `dependencies`, over the objects of `sources` in the
+        default graph and each ontology of the tool set in a named graph of its base IRI.
+
+        A query runs for at most `timeout` seconds and its answer holds at most `row_limit` rows, or statements of a graph. The
+        endpoint keeps the dataset it builds, drops it after every call of a tool that is not read-only, and drops it when the app
+        calls `invalidate()` on it, as after a write through its REST routes.
+        """
+        subject = f"SPARQL endpoint {path}"
+        if timeout <= 0:
+            raise DeclarationError(subject, "timeout", "a query needs some time to run: give a timeout above 0 seconds")
+        if row_limit < 1:
+            raise DeclarationError(subject, "row_limit", "an answer needs room for a row: give a row limit of at least 1")
+        maps = [entity_map(source, self._namespace, self.class_of) for source in sources]
+        endpoint = SparqlEndpoint(maps, [ontology_graph(o) for o in self._ontologies], Limits(timeout, row_limit))
+        app.include_router(endpoint.router(path, dependencies))
+        self._endpoints.append(endpoint)
+        return endpoint
+
+    def _changed(self) -> None:
+        """Drops the dataset of every endpoint, after a tool that may have changed the app's data ran."""
+        for endpoint in self._endpoints:
+            endpoint.invalidate()
+
     def _add(self, function: Callable[..., Any], name: str, description: str | None, *, read_only: bool, destructive: bool, check: bool) -> None:
         if any(entry["name"] == name for entry in self._entries):
             raise DeclarationError(f"tool {name}", None, "the tool set has a tool of this name")
@@ -112,5 +152,5 @@ class SemanticTools:
             "annotations": annotations,
             "_meta": {SEMANTIC_KEY: to_jsonld(graph, self._registry.ns[name], self._prefixes)},
         }
-        self._server.add_tool(SemanticTool.of(entry, ToolCall(declaration, self._facts, self._namespace)))
+        self._server.add_tool(SemanticTool.of(entry, ToolCall(declaration, self._facts, self._namespace, self._changed)))
         self._entries.append(entry)
